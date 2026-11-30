@@ -4,14 +4,25 @@ jest.mock('child_process', () => ({
   execFile: jest.fn()
 }));
 import { execFile } from 'child_process';
+import { dialog } from 'electron';
+import log from 'electron-log';
 import { JupyterServer } from '../server';
 import { SessionWindow } from '../sessionwindow/sessionwindow';
+
+const containerRemovals = () =>
+  (execFile as jest.Mock).mock.calls.filter(([command]) =>
+    command.endsWith('docker rm -f test')
+  );
 
 describe('shutdown ownership', () => {
   function server() {
     const instance = Object.create(JupyterServer.prototype);
     instance._info = { engine: 'docker', containerName: 'test' };
-    instance._nbServer = { kill: jest.fn() };
+    instance._nbServer = {
+      pid: 1234,
+      kill: jest.fn(),
+      removeAllListeners: jest.fn()
+    };
     return instance;
   }
   beforeEach(() => jest.clearAllMocks());
@@ -26,23 +37,32 @@ describe('shutdown ownership', () => {
     expect(instance.stop()).toBe(pending);
     await Promise.resolve();
     expect(settled).toBe(false);
-    expect(execFile).toHaveBeenCalledTimes(1);
-    expect((execFile as jest.Mock).mock.calls[0][2]).toEqual({
+    expect(containerRemovals()).toHaveLength(1);
+    const [, options, callback] = containerRemovals()[0];
+    expect(options).toMatchObject({
       timeout: 10000
     });
-    const callback = (execFile as jest.Mock).mock.calls[0][3];
     callback(null, '', '');
     await pending;
     instance._serverStartFailed();
     expect(instance.stop()).toBe(pending);
-    expect(execFile).toHaveBeenCalledTimes(1);
+    expect(containerRemovals()).toHaveLength(1);
   });
   it.each([
     [null, '', false],
     [new Error('missing'), 'No such container: test', false],
     [new Error('missing'), 'no container with name or ID test found', false],
     [new Error('daemon'), 'permission denied', true],
-    [Object.assign(new Error('missing binary'), { code: 'ENOENT' }), '', true],
+    [
+      Object.assign(new Error('missing binary'), { code: 'ENOENT' }),
+      'No such container',
+      true
+    ],
+    [
+      Object.assign(new Error('interrupted'), { signal: 'SIGTERM' }),
+      'No such container',
+      true
+    ],
     [
       Object.assign(new Error('timeout'), { killed: true }),
       'No such container',
@@ -54,7 +74,8 @@ describe('shutdown ownership', () => {
     const assertion = rejects
       ? expect(pending).rejects.toBe(error)
       : expect(pending).resolves.toBeUndefined();
-    (execFile as jest.Mock).mock.calls[0][3](error, '', stderr);
+    const [, , callback] = containerRemovals()[0];
+    callback(error, '', stderr);
     await assertion;
   });
   it('rejects disposal and cleans up all views', async () => {
@@ -77,8 +98,22 @@ describe('shutdown ownership', () => {
     const pending = instance.dispose();
     expect(instance.dispose()).toBe(pending);
     await expect(pending).rejects.toBe(failure);
+    expect(instance.dispose()).toBe(pending);
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a failed stop when closing a session', async () => {
+    const instance = Object.create(SessionWindow.prototype);
+    const failure = new Error('daemon unavailable');
+    instance._disposeSession = jest.fn().mockRejectedValue(failure);
+    instance._updateContentView = jest.fn();
+    await expect(instance._closeSession()).resolves.toBeUndefined();
+    expect(dialog.showErrorBox).toHaveBeenCalledWith(
+      'Failed to stop session',
+      String(failure)
+    );
+    expect(instance._updateContentView).not.toHaveBeenCalled();
   });
 });
 
@@ -88,12 +123,16 @@ describe('window close event boundary', () => {
     const on = jest.fn();
     instance._window = { on };
     instance._evm = { registerEventHandler: jest.fn() };
-    instance.dispose = jest
-      .fn()
-      .mockRejectedValue(new Error('daemon unavailable'));
+    const failure = new Error('daemon unavailable');
+    instance.dispose = jest.fn().mockRejectedValue(failure);
     instance._registerListeners();
     const close = on.mock.calls.find(call => call[0] === 'close')[1];
-    await expect(close()).resolves.toBeUndefined();
+    close();
+    await Promise.resolve();
     expect(instance.dispose).toHaveBeenCalledTimes(1);
+    expect(log.error).toHaveBeenCalledWith(
+      'Failed to dispose session window:',
+      failure
+    );
   });
 });

@@ -1,8 +1,6 @@
 // Copyright (c) Jupyter Development Team.
 // Distributed under the terms of the Modified BSD License.
 
-import log from 'electron-log';
-
 import {
   BrowserWindow,
   dialog,
@@ -11,6 +9,7 @@ import {
   shell,
   WebContentsView
 } from 'electron';
+import log from 'electron-log';
 import { WelcomeView } from '../welcomeview/welcomeview';
 import { LabView } from '../labview/labview';
 import {
@@ -106,7 +105,7 @@ export class SessionWindow implements IDisposable {
       minWidth: 400,
       minHeight: 300,
       show: false,
-      title: 'Neurodesk',
+      title: 'Sciget',
       titleBarStyle: 'hidden',
       frame: process.platform === 'darwin',
       backgroundColor: this._isDarkTheme ? DarkThemeBGColor : LightThemeBGColor,
@@ -250,15 +249,9 @@ export class SessionWindow implements IDisposable {
         this._evm.dispose();
         return this._disposeSession();
       })
-      .catch(error => {
-        log.error('Failed to stop session', error);
-        throw error;
-      })
       .finally(() => {
-        // _disposeSession only closes the labView. The persistent titlebar and
-        // progress views (and a still-mounted welcome view) keep their
-        // renderers alive on window close (electron/electron#42884), so close
-        // each one that is still alive.
+        // Close the persistent renderers on window disposal
+        // (electron/electron#42884).
         const closeIfAlive = (wc?: Electron.WebContents) => {
           if (wc && !wc.isDestroyed()) {
             wc.close();
@@ -270,6 +263,11 @@ export class SessionWindow implements IDisposable {
       });
 
     return this._disposePromise;
+  }
+
+  private _reportSessionStopFailure(error: unknown): void {
+    log.error('Failed to stop session', error);
+    dialog.showErrorBox('Failed to stop session', String(error));
   }
 
   private _loadWelcomeView() {
@@ -417,12 +415,10 @@ export class SessionWindow implements IDisposable {
   }
 
   private _registerListeners() {
-    this._window.on('close', async () => {
-      try {
-        await this.dispose();
-      } catch (error) {
-        log.error('Failed to dispose closing window', error);
-      }
+    this._window.on('close', () => {
+      void this.dispose().catch(error => {
+        log.error('Failed to dispose session window:', error);
+      });
     });
 
     this._evm.registerEventHandler(
@@ -516,7 +512,7 @@ export class SessionWindow implements IDisposable {
 
         this._showProgressView(
           'Creating new session',
-          `<div class="message-row">This could take up to 40 minutes on the first start.</div>
+          `<div class="message-row">Checking for container image...</div>
           `
         );
 
@@ -552,7 +548,7 @@ export class SessionWindow implements IDisposable {
             <div class="message-row">${error}</div>
             ${installEngineURL}
             <div class="message-row">
-              <a href="https://github.com/NeuroDesk/neurodesk-app/blob/master/user-guide.md#uninstalling-neurodesk-app">Or follow this instruction to uninstall and reinstall Neurodesk App</a>
+              <a href="https://github.com/scigetorg/neurodesk-app/blob/master/user-guide.md#uninstalling-sciget">Or follow these instructions to uninstall and reinstall Sciget</a>
             </div>
             <div class="message-row"><a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowLogs}')">Show logs</a></div>
             <div class="message-row">
@@ -908,11 +904,6 @@ export class SessionWindow implements IDisposable {
     }
 
     this._disposeSession()
-      .catch(error => {
-        log.error('Failed to stop session', error);
-        dialog.showErrorBox('Failed to stop session', String(error));
-        throw error;
-      })
       .then(() => {
         this._createSessionForLocal(
           sessionConfig.workingDirectory,
@@ -928,7 +919,7 @@ export class SessionWindow implements IDisposable {
           );
         });
       })
-      .catch(() => undefined);
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   handleOpenFilesOrFolders(fileOrFolders?: string[]) {
@@ -957,11 +948,6 @@ export class SessionWindow implements IDisposable {
       }
 
       this._disposeSession()
-        .catch(error => {
-          log.error('Failed to stop session', error);
-          dialog.showErrorBox('Failed to stop session', String(error));
-          throw error;
-        })
         .then(() => {
           this._createSessionForLocal(
             sessionConfig.workingDirectory,
@@ -977,7 +963,7 @@ export class SessionWindow implements IDisposable {
             );
           });
         })
-        .catch(() => undefined);
+        .catch(error => this._reportSessionStopFailure(error));
     }
   }
 
@@ -1070,17 +1056,12 @@ export class SessionWindow implements IDisposable {
       this._updateContentView();
     };
 
-    this._disposeSession()
-      .catch(error => {
-        log.error('Failed to stop session', error);
-        dialog.showErrorBox('Failed to stop session', String(error));
-        throw error;
-      })
+    return this._disposeSession()
       .then(() => {
         showWelcome();
         this._sessionConfigChanged.emit();
       })
-      .catch(() => undefined);
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   private async _handleFileOrFolderOpenSession(
