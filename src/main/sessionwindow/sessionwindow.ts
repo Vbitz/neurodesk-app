@@ -244,24 +244,30 @@ export class SessionWindow implements IDisposable {
       return this._disposePromise;
     }
 
-    this._evm.dispose();
-    this._disposePromise = this._disposeSession().finally(() => {
-      // _disposeSession only closes the labView. The persistent titlebar and
-      // progress views (and a still-mounted welcome view) keep their
-      // renderers alive on window close (electron/electron#42884), so close
-      // each one that is still alive.
-      const closeIfAlive = (wc?: Electron.WebContents) => {
-        if (wc && !wc.isDestroyed()) {
-          wc.close();
-        }
-      };
-      closeIfAlive(this._titleBarView?.view?.webContents);
-      closeIfAlive(this._progressView?.view?.view?.webContents);
-      closeIfAlive(this._welcomeView?.view?.webContents);
-      this._disposePromise = null;
-    });
+    this._disposePromise = Promise.resolve()
+      .then(() => {
+        this._evm.dispose();
+        return this._disposeSession();
+      })
+      .finally(() => {
+        // Close the persistent renderers on window disposal
+        // (electron/electron#42884).
+        const closeIfAlive = (wc?: Electron.WebContents) => {
+          if (wc && !wc.isDestroyed()) {
+            wc.close();
+          }
+        };
+        closeIfAlive(this._titleBarView?.view?.webContents);
+        closeIfAlive(this._progressView?.view?.view?.webContents);
+        closeIfAlive(this._welcomeView?.view?.webContents);
+      });
 
     return this._disposePromise;
+  }
+
+  private _reportSessionStopFailure(error: unknown): void {
+    log.error('Failed to stop session', error);
+    dialog.showErrorBox('Failed to stop session', String(error));
   }
 
   private _loadWelcomeView() {
@@ -897,21 +903,23 @@ export class SessionWindow implements IDisposable {
       }
     }
 
-    this._disposeSession().then(() => {
-      this._createSessionForLocal(
-        sessionConfig.workingDirectory,
-        sessionConfig.filesToOpen
-      ).catch(error => {
-        this._setProgress(
-          'Failed to create session',
-          `<div class="message-row">${error}</div>
+    this._disposeSession()
+      .then(() => {
+        this._createSessionForLocal(
+          sessionConfig.workingDirectory,
+          sessionConfig.filesToOpen
+        ).catch(error => {
+          this._setProgress(
+            'Failed to create session',
+            `<div class="message-row">${error}</div>
           <div class="message-row">
             <a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowWelcomeView}')">Go to Welcome Page</a>
           </div>`,
-          false
-        );
-      });
-    });
+            false
+          );
+        });
+      })
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   handleOpenFilesOrFolders(fileOrFolders?: string[]) {
@@ -939,21 +947,23 @@ export class SessionWindow implements IDisposable {
         }
       }
 
-      this._disposeSession().then(() => {
-        this._createSessionForLocal(
-          sessionConfig.workingDirectory,
-          sessionConfig.filesToOpen
-        ).catch(error => {
-          this._setProgress(
-            'Failed to create session',
-            `<div class="message-row">${error}</div>
+      this._disposeSession()
+        .then(() => {
+          this._createSessionForLocal(
+            sessionConfig.workingDirectory,
+            sessionConfig.filesToOpen
+          ).catch(error => {
+            this._setProgress(
+              'Failed to create session',
+              `<div class="message-row">${error}</div>
             <div class="message-row">
               <a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowWelcomeView}')">Go to Welcome Page</a>
             </div>`,
-            false
-          );
-        });
-      });
+              false
+            );
+          });
+        })
+        .catch(error => this._reportSessionStopFailure(error));
     }
   }
 
@@ -1046,10 +1056,12 @@ export class SessionWindow implements IDisposable {
       this._updateContentView();
     };
 
-    this._disposeSession().then(() => {
-      showWelcome();
-      this._sessionConfigChanged.emit();
-    });
+    return this._disposeSession()
+      .then(() => {
+        showWelcome();
+        this._sessionConfigChanged.emit();
+      })
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   private async _handleFileOrFolderOpenSession(

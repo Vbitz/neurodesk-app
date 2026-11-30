@@ -71,7 +71,7 @@ interface IClearHistoryOptions {
 const minimumWindowSpacing = 15;
 const windowSpacing = 30;
 
-class SessionWindowManager implements IDisposable {
+export class SessionWindowManager implements IDisposable {
   constructor(options: SessionWindowManager.IOptions) {
     this._options = options;
   }
@@ -177,22 +177,26 @@ class SessionWindowManager implements IDisposable {
     window.sessionConfigChanged.connect(this.syncSessionData, this);
 
     window.window.on('close', async () => {
-      const index = this._windows.indexOf(window);
-      if (index !== -1) {
-        window.sessionConfigChanged.disconnect(this.syncSessionData, this);
-        try {
-          await window.dispose();
-        } catch (error) {
-          log.error('Failed to dispose session window:', error);
-        } finally {
-          this._windows.splice(index, 1);
-          this.syncSessionData();
+      if (!this._windows.includes(window)) {
+        return;
+      }
+      window.sessionConfigChanged.disconnect(this.syncSessionData, this);
+      try {
+        await window.dispose();
+      } catch (error) {
+        log.error('Failed to dispose session window:', error);
+      }
 
-          if (this._windows.length === 0) {
-            this._options.app.closeSettingsDialog();
-            this._options.app.closeAboutDialog();
-          }
-        }
+      const index = this._windows.indexOf(window);
+      if (index === -1) {
+        return;
+      }
+      this._windows.splice(index, 1);
+      this.syncSessionData();
+
+      if (this._windows.length === 0) {
+        this._options.app.closeSettingsDialog();
+        this._options.app.closeAboutDialog();
       }
     });
 
@@ -233,7 +237,7 @@ class SessionWindowManager implements IDisposable {
   private _windows: SessionWindow[] = [];
 }
 
-namespace SessionWindowManager {
+export namespace SessionWindowManager {
   export interface IOptions {
     app: JupyterApplication;
     serverFactory: IServerFactory;
