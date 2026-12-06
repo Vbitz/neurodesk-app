@@ -37,6 +37,7 @@ const start = jest.fn().mockResolvedValue({
 let settings: { [key: string]: any };
 const savedImage = process.env.NEURODESK_CC_IMAGE;
 const savedBinary = process.env.NEURODESK_CC_BINARY;
+const platform = Object.getOwnPropertyDescriptor(process, 'platform');
 beforeEach(() => {
   jest.clearAllMocks();
   delete process.env.NEURODESK_CC_IMAGE;
@@ -56,6 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+  Object.defineProperty(process, 'platform', platform);
   if (savedBinary === undefined) delete process.env.NEURODESK_CC_BINARY;
   else process.env.NEURODESK_CC_BINARY = savedBinary;
   if (savedImage === undefined) delete process.env.NEURODESK_CC_IMAGE;
@@ -106,7 +108,8 @@ test('legacy native settings use the API and an explicit candidate image overrid
   );
 });
 
-test('a new native session without a selected container uses the default Neurodesk image', async () => {
+test('a new Windows native session without a selected container uses a pinned Neurodesk image', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' });
   const server = new JupyterServer(
     { workingDirectory: '/workspace', port: 18888 },
     undefined
@@ -119,10 +122,20 @@ test('a new native session without a selected container uses the default Neurode
   );
   expect(start).toHaveBeenCalledWith(
     expect.objectContaining({
-      image:
-        process.platform === 'win32'
-          ? 'ghcr.io/tinyrange/neurodesktop-glass:latest-estargz'
-          : expect.stringMatching(/^docker\.io\/vnmd\/neurodesktop:/)
+      image: expect.stringMatching(/^[^@]+@sha256:[a-f0-9]{64}$/)
+    }),
+    expect.any(Function)
+  );
+});
+
+test('an explicit Windows image version still selects the regular image when it matches the default', async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  const parser = new ContainerConfigParser('', 'neurodesk.yml');
+  const version = parser.getDefaultImageVersion();
+  await session(version).start();
+  expect(start).toHaveBeenCalledWith(
+    expect.objectContaining({
+      image: `docker.io/vnmd/neurodesktop:${version}`
     }),
     expect.any(Function)
   );

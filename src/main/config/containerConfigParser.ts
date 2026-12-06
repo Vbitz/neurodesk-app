@@ -71,6 +71,7 @@ export interface ContainerConfig {
   title: string;
   defaultVersion: string;
   registry: string;
+  windowsCrumbleCrackerImage?: string;
   releaseHistoryUrl?: string;
   containerName: string;
   volumeMount: string;
@@ -482,6 +483,10 @@ export class ContainerConfigParser {
    */
   public getDefaultImageVersion(): string {
     return this.containerConfig.defaultVersion;
+  }
+
+  public getWindowsCrumbleCrackerImage(): string | undefined {
+    return this.containerConfig.windowsCrumbleCrackerImage;
   }
 
   /**

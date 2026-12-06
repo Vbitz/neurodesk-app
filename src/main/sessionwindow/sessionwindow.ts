@@ -183,10 +183,7 @@ export class SessionWindow implements IDisposable {
         );
       } else {
         // Local Lab session - start it
-        this._createSessionForLocal(
-          this._sessionConfig.workingDirectory,
-          this._sessionConfig.filesToOpen
-        );
+        this._createSessionForLocal(this._sessionConfig);
       }
     } else {
       this._updateContentView();
@@ -269,7 +266,10 @@ export class SessionWindow implements IDisposable {
 
   private _loadWelcomeView() {
     const welcomeView = new WelcomeView({
-      isDarkTheme: this._isDarkTheme
+      isDarkTheme: this._isDarkTheme,
+      useBundledWindowsImage:
+        process.platform === 'win32' &&
+        this._engineType === EngineType.CrumbleCracker
     });
     this._window.contentView.addChildView(welcomeView.view);
     welcomeView.view.setBounds({
@@ -365,7 +365,9 @@ export class SessionWindow implements IDisposable {
       labView.view.webContents.focus();
     });
 
-    labView.load((errorCode: number, errorDescription: string) => {
+    this._labView = labView;
+    labView.load((_errorCode: number, errorDescription: string) => {
+      if (this._labView !== labView || this._window.isDestroyed()) return;
       this._showProgressView(
         'Failed to load JupyterLab',
         `
@@ -377,8 +379,6 @@ export class SessionWindow implements IDisposable {
         false
       );
     });
-
-    this._labView = labView;
 
     this.labView.view.webContents.on('page-title-updated', (event, title) => {
       this.titleBarView.setTitle(title);
@@ -918,10 +918,7 @@ export class SessionWindow implements IDisposable {
     }
 
     this._disposeSession().then(() => {
-      this._createSessionForLocal(
-        sessionConfig.workingDirectory,
-        sessionConfig.filesToOpen
-      ).catch(error => {
+      this._createSessionForLocal(sessionConfig).catch(error => {
         this._setProgress(
           'Failed to create session',
           `<div class="message-row">${error}</div>
@@ -960,10 +957,7 @@ export class SessionWindow implements IDisposable {
       }
 
       this._disposeSession().then(() => {
-        this._createSessionForLocal(
-          sessionConfig.workingDirectory,
-          sessionConfig.filesToOpen
-        ).catch(error => {
+        this._createSessionForLocal(sessionConfig).catch(error => {
           this._setProgress(
             'Failed to create session',
             `<div class="message-row">${error}</div>
@@ -977,14 +971,9 @@ export class SessionWindow implements IDisposable {
     }
   }
 
-  private async _createSessionForLocal(
-    workingDirectory?: string,
-    filesToOpen?: string[]
-  ) {
-    const resolvedWorkingDirectory = resolveWorkingDirectory(workingDirectory);
-    const sessionConfig = SessionConfig.createLocal(
-      resolvedWorkingDirectory,
-      filesToOpen
+  private async _createSessionForLocal(sessionConfig: SessionConfig) {
+    sessionConfig.workingDirectory = resolveWorkingDirectory(
+      sessionConfig.workingDirectory
     );
 
     this._showProgressView('Creating new session');
@@ -1001,51 +990,62 @@ export class SessionWindow implements IDisposable {
     this._sessionConfigChanged.emit();
 
     if (this._server?.server.info.engine === EngineType.CrumbleCracker) {
-      void this._finishCrumbleLabStartup(!!filesToOpen?.length);
-    } else if (filesToOpen?.length) {
-      this.labView.labUIReady.then(() => {
-        this.labView.openFiles();
+      void this._finishCrumbleLabStartup(sessionConfig.filesToOpen.length > 0);
+    } else {
+      const lab = this.labView;
+      void lab.labUIReady.then(() => {
+        if (this._labView !== lab || this._window.isDestroyed()) return;
+        void lab.openFiles();
         this._hideProgressView();
       });
-    } else {
-      this._hideProgressView();
     }
   }
 
   private async _finishCrumbleLabStartup(openFiles = false) {
     const lab = this._labView;
     if (!lab) return;
-    this._progressView.setStartupProgress(loadingJupyter);
+    const isCurrent = () =>
+      this._labView === lab && !this._window.isDestroyed();
+    const homeNotice =
+      process.platform === 'win32'
+        ? ' Your guest home is temporary. Save files in neurodesktop-storage to keep them.'
+        : '';
+    this._progressView.setStartupProgress({
+      ...loadingJupyter,
+      detail: loadingJupyter.detail + homeNotice
+    });
     let status = await lab.waitForWorkspace(25000);
-    if (
-      this._labView === lab &&
-      !this._window.isDestroyed() &&
-      status === 'timeout'
-    ) {
+    if (!isCurrent()) return;
+    if (status !== 'ready') {
       this._progressView.setStartupProgress({
         ...loadingJupyter,
         title: 'Retrying JupyterLab',
-        detail: 'Reloading the workspace and its assets.'
+        detail: 'Reloading the workspace and its assets.' + homeNotice
       });
       lab.view.webContents.reloadIgnoringCache();
-      status = await lab.waitForWorkspace(25000);
+      // Keep watching after the automatic retry. LabView reports real load
+      // errors through its navigation callback, including during this wait.
+      status = await lab.waitForWorkspace(25000, false);
     }
-    if (this._labView !== lab || this._window.isDestroyed()) return;
-    if (status === 'ready') {
-      this._hideProgressView();
-      lab.view.webContents.invalidate();
-      if (openFiles) {
-        void lab.labUIReady.then(() => {
-          if (this._labView === lab) return lab.openFiles();
-        });
-      }
-    } else if (status === 'timeout') {
-      this._showProgressView(
+    if (!isCurrent()) return;
+    if (status === 'timeout' && !lab.mainFrameLoadFailed) {
+      this._setProgress(
         'JupyterLab is taking too long to open',
         `<div class="message-row">You can still open the native desktop from the title bar.</div>
          <div class="message-row"><a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowLogs}')">Show logs</a></div>`,
         false
       );
+    }
+    while (status === 'timeout' && isCurrent()) {
+      status = await lab.waitForWorkspace(25000, false);
+    }
+    if (status !== 'ready' || !isCurrent()) return;
+    this._hideProgressView();
+    lab.view.webContents.invalidate();
+    if (openFiles) {
+      void lab.labUIReady.then(() => {
+        if (isCurrent()) return lab.openFiles();
+      });
     }
   }
 

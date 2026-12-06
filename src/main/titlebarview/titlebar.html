@@ -273,13 +273,17 @@ Distributed under the terms of the Modified BSD License.
 
       const updateStatusItemLocal = (serverInfo) => {
         serverButton.classList.add('disabled');
-        const connectionType = 'Local';
-        serverLabel.innerText = connectionType
+        const temporaryHome = serverInfo.nativeDesktop && '<%- platform %>' === 'win32';
+        serverLabel.innerText = temporaryHome ? 'Temporary home' : 'Local';
+        serverButton.title = temporaryHome
+          ? 'Files in your guest home are discarded when the session ends. Save files in neurodesktop-storage to keep them.'
+          : '';
       };
 
       const updateStatusItemRemote = (serverInfo) => {
         const connectionType = 'Remote';
-        serverLabel.innerText = connectionType
+        serverLabel.innerText = connectionType;
+        serverButton.title = '';
         serverButton.classList.add('disabled');
       };
 

@@ -134,8 +134,15 @@ export class LabView implements IDisposable {
 
   load(errorCallback?: ILoadErrorCallback) {
     const sessionConfig = this._sessionConfig;
+    const contents = this._view.webContents;
 
-    this._view.webContents.once(
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (isMainFrame && !isSameDocument) {
+        this._mainFrameLoadFailed = false;
+        this._labUIReady = false;
+      }
+    });
+    contents.on(
       'did-fail-load',
       (
         event: Electron.Event,
@@ -144,16 +151,20 @@ export class LabView implements IDisposable {
         validatedURL: string,
         isMainFrame: boolean
       ) => {
-        if (isMainFrame && errorCallback) {
+        // Chromium aborts replaced navigations, including during a reload.
+        if (errorCode === -3) return;
+        if (isMainFrame) {
           this._mainFrameLoadFailed = true;
-          errorCallback(errorCode, errorDescription);
+          errorCallback?.(errorCode, errorDescription);
         } else {
           console.warn('Failed to load labview', errorDescription);
         }
       }
     );
 
-    this._view.webContents.loadURL(sessionConfig.url.href);
+    void contents.loadURL(sessionConfig.url.href).catch(() => {
+      // did-fail-load handles real navigation errors.
+    });
   }
 
   get jlabBaseUrl(): string {
@@ -289,8 +300,13 @@ export class LabView implements IDisposable {
     });
   }
 
+  get mainFrameLoadFailed(): boolean {
+    return this._mainFrameLoadFailed;
+  }
+
   async waitForWorkspace(
-    timeout: number
+    timeout: number,
+    stopOnLoadFailure = true
   ): Promise<'ready' | 'failed' | 'timeout'> {
     const contents = this._view.webContents;
     if (this._isDisposed || contents.isDestroyed()) {
@@ -311,10 +327,10 @@ export class LabView implements IDisposable {
         !contents.isDestroyed() &&
         Date.now() < deadline
       ) {
-        if (this._mainFrameLoadFailed) {
+        if (stopOnLoadFailure && this._mainFrameLoadFailed) {
           return 'failed';
         }
-        if (!contents.isLoadingMainFrame()) {
+        if (!this._mainFrameLoadFailed && !contents.isLoadingMainFrame()) {
           const visible = contents
             .executeJavaScript(
               `

@@ -14,6 +14,7 @@ interface IMiniApp {
   title: string;
   description: string;
   defaultVersion?: string;
+  hasWindowsCrumbleCrackerImage?: boolean;
   registry?: string;
   releaseHistoryUrl?: string;
   remoteUrl?: string[];
@@ -64,6 +65,7 @@ function loadMiniAppsFromContainerInstaller(): IMiniApp[] {
             }
           }
           if (config.registry) app.registry = config.registry;
+          app.hasWindowsCrumbleCrackerImage = !!config.windowsCrumbleCrackerImage;
           if (config.releaseHistoryUrl)
             app.releaseHistoryUrl = config.releaseHistoryUrl;
           if (config.remoteUrl) app.remoteUrl = config.remoteUrl;
@@ -850,6 +852,12 @@ export class WelcomeView {
             const button = document.getElementById(appId).querySelector('.split-btn-main');
             const appTitle = dropdown.dataset.appTitle;
             const defaultVersion = dropdown.dataset.defaultVersion;
+            if (${
+              options.useBundledWindowsImage
+            } && miniApps.find(app => app.id === appId)?.hasWindowsCrumbleCrackerImage) {
+              handleNewSessionClick('notebook', appTitle, undefined, appId);
+              return;
+            }
             button.disabled = true;
             button.textContent = 'Checking latest version...';
 
@@ -1034,5 +1042,6 @@ export class WelcomeView {
 export namespace WelcomeView {
   export interface IOptions {
     isDarkTheme: boolean;
+    useBundledWindowsImage: boolean;
   }
 }

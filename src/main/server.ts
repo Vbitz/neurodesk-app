@@ -614,6 +614,7 @@ export class JupyterServer {
       );
     }
     this._info.engine = EngineType.CrumbleCracker;
+    // Automatic local sessions and file/folder launches omit a named config.
     this._info.containerConfigName ||= 'neurodesk';
     const config = new ContainerConfigParser(
       path.join(__dirname, 'config/baseContainerConfig.yml'),
@@ -657,16 +658,16 @@ export class JupyterServer {
     this._crumble = new CrumbleCracker({ binary, cache });
     this._info.port = port || this._options.port || (await getFreePort());
     this._progressView?.setStartupProgress(imageProgress('resolving'));
+    const windowsDefaultImage =
+      process.platform === 'win32' && !this._info.imageVersion
+        ? config.getWindowsCrumbleCrackerImage()
+        : undefined;
     const result = await this._crumble.start(
       {
         image:
           process.env.NEURODESK_CC_IMAGE ||
-          (process.platform === 'win32' &&
-          this._info.containerConfigName === 'neurodesk' &&
-          (!this._info.imageVersion ||
-            this._info.imageVersion === config.getDefaultImageVersion())
-            ? 'ghcr.io/tinyrange/neurodesktop-glass:latest-estargz'
-            : config.getImageName()),
+          windowsDefaultImage ||
+          config.getImageName(),
         name,
         port: this._info.port,
         storage:

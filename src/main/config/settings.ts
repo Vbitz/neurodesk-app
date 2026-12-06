@@ -99,10 +99,6 @@ export class Setting<T> {
     return this._valueSet ? this._value : this._defaultValue;
   }
 
-  get valueSet(): boolean {
-    return this._valueSet;
-  }
-
   get differentThanDefault(): boolean {
     return this.value !== this._defaultValue;
   }
@@ -146,11 +142,7 @@ export class UserSettings {
       }),
       serverEnvVars: new Setting<KeyValueMap>({}, { wsOverridable: true }),
       engineType: new Setting<EngineType>(EngineType.Docker),
-      gpuAcceleration: new Setting<boolean>(
-        (process.platform === 'darwin' && process.arch === 'arm64') ||
-          ((process.platform === 'linux' || process.platform === 'win32') &&
-            process.arch === 'x64')
-      ),
+      gpuAcceleration: new Setting<boolean | undefined>(undefined),
       startupMode: new Setting<StartupMode>(StartupMode.WelcomePage),
       cvmfsMode: new Setting<CvmfsMode>(CvmfsMode.Stream),
       ctrlWBehavior: new Setting<CtrlWBehavior>(CtrlWBehavior.CloseTab),
@@ -170,8 +162,7 @@ export class UserSettings {
   }
 
   getGPUAccelerationPreference(): boolean | undefined {
-    const setting = this._settings[SettingType.gpuAcceleration];
-    return setting.valueSet ? setting.value : undefined;
+    return this._settings[SettingType.gpuAcceleration].value;
   }
 
   setValue(setting: SettingType, value: any) {
@@ -203,10 +194,7 @@ export class UserSettings {
 
     for (let key in SettingType) {
       const setting = this._settings[key];
-      if (
-        setting.differentThanDefault ||
-        (key === SettingType.gpuAcceleration && setting.valueSet)
-      ) {
+      if (setting.differentThanDefault) {
         userSettings[key] = setting.value;
       }
     }

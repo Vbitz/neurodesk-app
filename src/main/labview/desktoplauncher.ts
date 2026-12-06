@@ -65,12 +65,7 @@ export function installDesktopLauncher(
       button.addEventListener('click', open);
       cards.append(button);
       section.append(header, cards);
-      const firstGroup = content.querySelector('.jp-Launcher-section');
-      if (firstGroup) {
-        firstGroup.after(section);
-      } else {
-        content.append(section);
-      }
+      content.append(section);
     });
   };
   const observer = new MutationObserver(update);

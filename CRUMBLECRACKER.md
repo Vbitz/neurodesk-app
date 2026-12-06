@@ -10,11 +10,11 @@ the native Glass window in the same VM. Closing Glass leaves Jupyter running.
 Closing the app requests graceful shutdown of its own backend child; it never
 kills other VM processes by name.
 
-**GPU-accelerated native desktop** applies to the next session. With no saved
-preference the backend selects acceleration when a compatible hardware renderer
-is available on Apple Silicon, Linux x64, or Windows x64. Clear the checkbox to
-request software rendering. On Windows the default Neurodesk configuration uses
-the GPU-capable Neurodesktop Glass image, including its allowlisted containers.
+**Native desktop GPU acceleration** applies to the next session. **Auto** lets
+the backend choose based on renderer availability. **On** requests acceleration
+and **Off** requests software rendering. On Windows the default Neurodesk
+configuration pins the GPU-capable Neurodesktop Glass image by digest. Choosing a
+specific version uses the regular Neurodesktop image for that version.
 
 ## Development
 
