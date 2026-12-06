@@ -13,7 +13,7 @@
     "artifactName": "${productName}.${ext}",
     "beforePack": "scripts/check-crumblecracker.js",
     "deb": {
-      "appArmorProfile": "electron-builder-scripts/neurodeskapp.apparmor",
+      "appArmorProfile": "electron-builder-scripts/scigetapp.apparmor",
       "fpm": [
         "--after-install=build/linux_after_install.sh"
       ]
@@ -25,7 +25,7 @@
       "sign": false
     },
     "extraResources": [
-      "env_installer/NeurodeskAppAppServer-*[.sh,.exe]",
+      "env_installer/ScigetAppAppServer-*[.sh,.exe]",
       "build/schemas",
       {
         "filter": [
@@ -42,7 +42,7 @@
     "files": [
       "!**/*.d.ts",
       "!**/*.js.map",
-      "!env_installer/NeurodeskApp*.*",
+      "!env_installer/ScigetApp*.*",
       "!crumblecracker/**",
       "!media/**",
       "!.backend-source/**",
@@ -52,8 +52,8 @@
       "category": "Science;Development;",
       "extraResources": [
         {
-          "from": "dist-resources/linux/neurodeskapp.sh",
-          "to": "app/neurodeskapp"
+          "from": "dist-resources/linux/scigetapp.sh",
+          "to": "app/scigetapp"
         }
       ],
       "mimeTypes": [
@@ -62,7 +62,13 @@
       "target": [
         "deb",
         "rpm"
-      ]
+      ],
+      "executableName": "scigetapp",
+      "desktop": {
+        "entry": {
+          "Name": "Sciget App"
+        }
+      }
     },
     "mac": {
       "artifactName": "${productName}-${arch}.${ext}",
@@ -72,8 +78,8 @@
       "entitlementsInherit": "build/entitlements.plist",
       "extraResources": [
         {
-          "from": "dist-resources/darwin/neurodeskapp.sh",
-          "to": "app/neurodeskapp"
+          "from": "dist-resources/darwin/scigetapp.sh",
+          "to": "app/scigetapp"
         }
       ],
       "gatekeeperAssess": false,
@@ -81,7 +87,10 @@
       "target": [
         "dmg",
         "zip"
-      ]
+      ],
+      "extendInfo": {
+        "CFBundleDisplayName": "Sciget App"
+      }
     },
     "nsis": {
       "artifactName": "${productName}-Setup.${ext}",
@@ -91,11 +100,13 @@
       "license": "LICENSE",
       "oneClick": true,
       "perMachine": false,
-      "warningsAsErrors": false
+      "warningsAsErrors": false,
+      "shortcutName": "Sciget App",
+      "uninstallDisplayName": "Sciget App ${version}"
     },
-    "productName": "NeurodeskApp",
+    "productName": "ScigetApp",
     "rpm": {
-      "appArmorProfile": "electron-builder-scripts/neurodeskapp.apparmor",
+      "appArmorProfile": "electron-builder-scripts/scigetapp.apparmor",
       "depends": [
         "libXScrnSaver"
       ],
@@ -106,8 +117,8 @@
     "win": {
       "extraFiles": [
         {
-          "from": "dist-resources/win/neurodeskapp.cmd",
-          "to": "neurodeskapp.cmd"
+          "from": "dist-resources/win/scigetapp.cmd",
+          "to": "scigetapp.cmd"
         }
       ],
       "icon": "dist-resources/icon.ico",
@@ -130,7 +141,7 @@
     "winreg": "^1.2.4",
     "yargs": "^17.6.2"
   },
-  "description": "Neurodesk App",
+  "description": "Sciget desktop app for scientific computing",
   "devDependencies": {
     "@electron/notarize": "^3.1.1",
     "@jupyter-notebook/web-components": "0.9.1",
@@ -165,7 +176,8 @@
     "ts-jest": "^29.4.9",
     "typescript": "~4.2.2",
     "webpack": "^5.109.2",
-    "webpack-cli": "^4.5.0"
+    "webpack-cli": "^4.5.0",
+    "ajv": "^8.18.0"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -183,9 +195,9 @@
     "bundle:preload": "webpack --config webpack.preload.js",
     "check_version_match": "node scripts/buildutil.js --check-version-match",
     "clean": "rimraf build dist",
-    "create_env_installer:linux": "rimraf ./env_installer/NeurodeskApp*.sh && constructor ./env_installer --platform=linux-64 --output-dir ./env_installer",
-    "create_env_installer:mac": "rimraf ./env_installer/NeurodeskApp*.sh && constructor ./env_installer --platform=osx-64 --output-dir ./env_installer",
-    "create_env_installer:win": "rimraf ./env_installer/NeurodeskApp*.exe && constructor ./env_installer --platform=win-64 --output-dir ./env_installer",
+    "create_env_installer:linux": "rimraf ./env_installer/ScigetApp*.sh && constructor ./env_installer --platform=linux-64 --output-dir ./env_installer",
+    "create_env_installer:mac": "rimraf ./env_installer/ScigetApp*.sh && constructor ./env_installer --platform=osx-64 --output-dir ./env_installer",
+    "create_env_installer:win": "rimraf ./env_installer/ScigetApp*.exe && constructor ./env_installer --platform=win-64 --output-dir ./env_installer",
     "dev": "NODE_ENV=development yarn build && NODE_ENV=development yarn start",
     "dist": "yarn build && electron-builder",
     "dist:linux-64": "yarn build && electron-builder --linux --publish never",
@@ -215,5 +227,5 @@
     "watch:assets": "node ./scripts/extract.js && node ./scripts/copyassets.js watch",
     "watch:tsc": "tsc -w"
   },
-  "version": "2.1.0"
+  "version": "2.2.0"
 }

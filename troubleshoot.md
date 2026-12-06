@@ -1,22 +1,22 @@
-# Troubleshooting Neurodesk App
+# Troubleshooting Sciget
 
-Understanding how Neurodesk App (JLD) works will greatly help in troubleshooting issues. Check out the [How Neurodesk App works section in User Guide](user-guide.md#How-JupyterLab-Desktop-works) first.
+Understanding how Sciget works will help in troubleshooting issues. See the [user guide](user-guide.md) for setup and connection details.
 
-Below are detailed information on topics which commonly come up in questions and issues reported about Neurodesk App. Please read through the topics relavant to the issues you are experiencing. You might be able to resolve the issues on your own.
+Below are detailed information on topics which commonly come up in questions and issues reported about Sciget. Please read through the topics relavant to the issues you are experiencing. You might be able to resolve the issues on your own.
 
 - [Settings locations and resetting](#Settings-locations-and-resetting)
 - [Logs](#Logs)
 - [Installation Paths](#Installation-Paths)
-- [After Neurodesk App update, why there is still the old JupyterLab Web Application version?](#after-jupyterlab-desktop-update-why-there-is-still-the-old-jupyterlab-web-application-version)
+- [After Sciget update, why there is still the old JupyterLab Web Application version?](#after-jupyterlab-desktop-update-why-there-is-still-the-old-jupyterlab-web-application-version)
 - [macOS write permission issues](#macOS-write-permission-issues)
 - [Windows uninstall issues](#Windows-uninstall-issues)
-- [Double clicking .ipynb files not launching Neurodesk App](#double-clicking-ipynb-files-not-launching-neurodesk-app)
+- [Double clicking .ipynb files not launching Sciget](#double-clicking-ipynb-files-not-launching-sciget)
 - [Debugging application launch issues](#Debugging-application-launch-issues)
 - [Linux docker permission denied](#linux-docker-permission-denied)
 - [Debug Podman on relaunch](#debug-podman-on-relaunch)
 - [FATAL:setuid_sandbox_host.cc(158)](#fatalsetuid_sandbox_hostcc158)
 - [Development build crashes when opening child windows on Ubuntu 24.04](#development-build-crashes-when-opening-child-windows-on-ubuntu-2404)
-- [Running Neurodesk App with Podman on restricted Linux systems](#running-neurodesk-app-with-podman-on-restricted-linux-systems)
+- [Running Sciget with Podman on restricted Linux systems](#running-sciget-with-podman-on-restricted-linux-systems)
 
 ## Settings locations and resetting
 
@@ -24,7 +24,7 @@ JLD stores user settings, project settings and application data in different loc
 
 ## Logs
 
-Neurodesk App saves logs in the following locations. Information about crashes, warnings and additional information might be available in logs. For troubleshooting purposes, it is recommended to set log level to Debug.
+Sciget saves logs in the following locations. Information about crashes, warnings and additional information might be available in logs. For troubleshooting purposes, it is recommended to set log level to Debug.
 
 - On Windows: `%APPDATA%\neurodeskapp\logs\main.log`
 - On macOS `~/Library/Logs/neurodeskapp/main.log`
@@ -53,36 +53,30 @@ In order to set log level via `settings.json` file, add the `logLevel` key with 
 
 ## Installation Paths
 
-Neurodesk App installers use the following paths for application. It is recommended to use these default paths. However, if these paths resolve to absolute paths that have spaces and / or special characters on your system, then you need to use a different path for `neurodesktop-storage` in Settings.
+Sciget installers use the following paths for application. It is recommended to use these default paths. However, if these paths resolve to absolute paths that have spaces and / or special characters on your system, then you need to use a different path for `neurodesktop-storage` in Settings.
 
 Application install paths:
 
-- On Windows: `C:\NeurodeskApp\`
-- On macOS: `/Applications/NeurodeskApp.app`
-- On Linux: `/opt/NeurodeskApp`
+- On Windows: `C:\ScigetApp\`
+- On macOS: `/Applications/ScigetApp.app`
+- On Linux: `/opt/ScigetApp`
 
-Bundled TinyRange installers are located in:
+The bundled CrumbleCracker executable is located at:
 
-- On Windows: `C:\NeurodeskApp\resources\app\tinyrange`
-- On macOS: `/Applications/NeurodeskApp.app/Contents/Resources/app/tinyrange`
-- On Linux: `/opt/NeurodeskApp/resources/app/tinyrange`
-
-Bundled TinyRange is installed to:
-
-- On Windows: `C:\neurodesktop-storage\build`
-- On macOS: `~/neurodesktop-storage/build`
-- On Linux: `~/neurodesktop-storage/build`
+- On Windows: `C:\ScigetApp\resources\crumblecracker\NeurodeskAppX.exe`
+- On macOS: `/Applications/ScigetApp.app/Contents/Resources/crumblecracker/NeurodeskAppX`
+- On Linux: `/opt/ScigetApp/resources/crumblecracker/NeurodeskAppX`
 
 ## macOS write permission issues
 
-JLD installers for Windows and Linux create `neurodeskapp` CLI command as part of the installation process. However, macOS application creates this command at first launch and after updates. This command creation might sometimes fail if the user doesn't have the right permissions. This command is created as a symlink at `/usr/local/bin/neurodeskapp`. The symlink points to `/Applications/NeurodeskApp.app/Contents/Resources/app/neurodeskapp` script that launches the desktop application. If you are having issues with running `neurodeskapp` command on macOS. Try these:
+Windows and Linux installers set up the `scigetapp` command during installation. On macOS, the app creates `/usr/local/bin/scigetapp` at first launch and after updates. The symlink points to `/Applications/ScigetApp.app/Contents/Resources/app/scigetapp`. The app also creates a `neurodeskapp` alias for existing scripts. If the command fails on macOS, check the following.
 
-- Make sure you can launch JLD from desktop launcher links
+- Make sure you can launch Sciget from Applications
 - Make sure you have write access to `/usr/local/bin/` directory
-- If you are still having issues make sure `/Applications/NeurodeskApp.app/Contents/Resources/app/neurodeskapp` is executable. You can run the command below to enable execution.
+- If the command still fails, make sure `/Applications/ScigetApp.app/Contents/Resources/app/scigetapp` is executable.
 
 ```bash
-chmod 755 /Applications/NeurodeskApp.app/Contents/Resources/app/neurodeskapp
+chmod 755 /Applications/ScigetApp.app/Contents/Resources/app/scigetapp
 ```
 
 - If you get `Operation not permitted` errors with the command above then you will need to allow Terminal to update other applications. In order to do that, go to `Settings` -> `Privacy & Security` -> `App Management` on your macOS and toggle Terminal in the list. Restart Terminal and try the command above again.
@@ -91,14 +85,14 @@ chmod 755 /Applications/NeurodeskApp.app/Contents/Resources/app/neurodeskapp
 
 Installing and uninstalling multiple versions might leave dangling install metadata in the registry. You can clean these records by following these steps.
 
-1. Make sure no Neurodesk App or server instance is running (rebooting Windows should terminate them if any)
-2. If you want to uninstall any existing Neurodesk App and/or Server installation, go to Add / Remove Programs and remove all of the related installations.
+1. Make sure no Sciget or server instance is running (rebooting Windows should terminate them if any)
+2. If you want to uninstall any existing Sciget and/or Server installation, go to Add / Remove Programs and remove all of the related installations.
 3. If there are any dangling installations that cannot be removed from Add / Remove Programs then remove those dangling ones by following [the instructions here](https://support.microsoft.com/en-us/topic/removing-invalid-entries-in-the-add-remove-programs-tool-0dae27c1-0b06-2559-311b-635cd532a6d5) with care.
 4. The instructions in the link above may need to be followed also for: HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Uninstall
 
-## Double clicking .ipynb files not launching Neurodesk App
+## Double clicking .ipynb files not launching Sciget
 
-Neurodesk App installers automatically associate `.ipynb` files with the application. If you are still having issues with launch by double clicking `.ipynb` files, you can fix it by right clicking the file and changing the default opener. Use the system specific `Open with...` dialog to set Neurodesk App as the default application to open `.ipynb` files with.
+Sciget installers automatically associate `.ipynb` files with the application. If you are still having issues with launch by double clicking `.ipynb` files, you can fix it by right clicking the file and changing the default opener. Use the system specific `Open with...` dialog to set Sciget as the default application to open `.ipynb` files with.
 
 ## Debugging application launch issues
 
@@ -269,10 +263,10 @@ helper, which ships non-setuid in `node_modules`, so sandbox setup fails.
   as the failing development run.
 - `NODE_ENV`. Setting or removing it changes nothing here.
 
-## Running Neurodesk App with Podman on restricted Linux systems
+## Running Sciget with Podman on restricted Linux systems
 
 {{< alert color="warning" >}}
-This is an **advanced** guide for getting the Neurodesk App working with **Podman** (instead of Docker) on locked-down Linux machines — for example, hosts that use **Active Directory (AD)** accounts, an **NFS-mounted** home or data directory, and where image pulls through the App tend to time out. On a standard desktop with Docker or rootful Podman you should **not** need any of this.
+This is an **advanced** guide for getting the Sciget working with **Podman** (instead of Docker) on locked-down Linux machines — for example, hosts that use **Active Directory (AD)** accounts, an **NFS-mounted** home or data directory, and where image pulls through the App tend to time out. On a standard desktop with Docker or rootful Podman you should **not** need any of this.
 
 The steps below were validated with **Podman 3.4.4 on Ubuntu 22**. Replace every `<placeholder>` with your own values.
 {{< /alert >}}

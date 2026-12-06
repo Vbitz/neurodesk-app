@@ -9,6 +9,7 @@ import {
   shell,
   WebContentsView
 } from 'electron';
+import log from 'electron-log';
 import { WelcomeView } from '../welcomeview/welcomeview';
 import { LabView } from '../labview/labview';
 import {
@@ -106,7 +107,7 @@ export class SessionWindow implements IDisposable {
       minWidth: 400,
       minHeight: 300,
       show: false,
-      title: 'Neurodesk',
+      title: 'Sciget',
       titleBarStyle: 'hidden',
       frame: process.platform === 'darwin',
       backgroundColor: this._isDarkTheme ? DarkThemeBGColor : LightThemeBGColor,
@@ -222,14 +223,17 @@ export class SessionWindow implements IDisposable {
         return;
       }
 
-      await this._server.server.stop();
-      this._server = null;
-      if (this._labView) {
-        if (!this._window.isDestroyed()) {
-          this._window.contentView.removeChildView(this._labView.view);
+      try {
+        await this._server.server.stop();
+      } finally {
+        this._server = null;
+        if (this._labView) {
+          if (!this._window.isDestroyed()) {
+            this._window.contentView.removeChildView(this._labView.view);
+          }
+          this._labView.dispose();
+          this._labView = null;
         }
-        this._labView.dispose();
-        this._labView = null;
       }
     }
   }
@@ -239,14 +243,14 @@ export class SessionWindow implements IDisposable {
       return this._disposePromise;
     }
 
-    this._disposePromise = new Promise<void>(resolve => {
-      this._evm.dispose();
-
-      this._disposeSession().then(() => {
-        // _disposeSession only closes the labView. The persistent titlebar and
-        // progress views (and a still-mounted welcome view) keep their
-        // renderers alive on window close (electron/electron#42884), so close
-        // each one that is still alive.
+    this._disposePromise = Promise.resolve()
+      .then(() => {
+        this._evm.dispose();
+        return this._disposeSession();
+      })
+      .finally(() => {
+        // Close the persistent renderers on window disposal
+        // (electron/electron#42884).
         const closeIfAlive = (wc?: Electron.WebContents) => {
           if (wc && !wc.isDestroyed()) {
             wc.close();
@@ -255,13 +259,14 @@ export class SessionWindow implements IDisposable {
         closeIfAlive(this._titleBarView?.view?.webContents);
         closeIfAlive(this._progressView?.view?.view?.webContents);
         closeIfAlive(this._welcomeView?.view?.webContents);
-
-        this._disposePromise = null;
-        resolve();
       });
-    });
 
     return this._disposePromise;
+  }
+
+  private _reportSessionStopFailure(error: unknown): void {
+    log.error('Failed to stop session', error);
+    dialog.showErrorBox('Failed to stop session', String(error));
   }
 
   private _loadWelcomeView() {
@@ -423,8 +428,10 @@ export class SessionWindow implements IDisposable {
   }
 
   private _registerListeners() {
-    this._window.on('close', async () => {
-      await this.dispose();
+    this._window.on('close', () => {
+      void this.dispose().catch(error => {
+        log.error('Failed to dispose session window:', error);
+      });
     });
 
     this._evm.registerEventHandler(
@@ -523,7 +530,7 @@ export class SessionWindow implements IDisposable {
 
         this._showProgressView(
           'Creating new session',
-          `<div class="message-row">This could take up to 40 minutes on the first start.</div>
+          `<div class="message-row">Checking for container image...</div>
           `
         );
 
@@ -559,7 +566,7 @@ export class SessionWindow implements IDisposable {
             <div class="message-row">${error}</div>
             ${installEngineURL}
             <div class="message-row">
-              <a href="https://github.com/NeuroDesk/neurodesk-app/blob/master/user-guide.md#uninstalling-neurodesk-app">Or follow this instruction to uninstall and reinstall Neurodesk App</a>
+              <a href="https://github.com/scigetorg/neurodesk-app/blob/master/user-guide.md#uninstalling-sciget">Or follow these instructions to uninstall and reinstall Sciget</a>
             </div>
             <div class="message-row"><a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowLogs}')">Show logs</a></div>
             <div class="message-row">
@@ -917,18 +924,20 @@ export class SessionWindow implements IDisposable {
       }
     }
 
-    this._disposeSession().then(() => {
-      this._createSessionForLocal(sessionConfig).catch(error => {
-        this._setProgress(
-          'Failed to create session',
-          `<div class="message-row">${error}</div>
+    this._disposeSession()
+      .then(() => {
+        this._createSessionForLocal(sessionConfig).catch(error => {
+          this._setProgress(
+            'Failed to create session',
+            `<div class="message-row">${error}</div>
           <div class="message-row">
             <a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowWelcomeView}')">Go to Welcome Page</a>
           </div>`,
-          false
-        );
-      });
-    });
+            false
+          );
+        });
+      })
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   handleOpenFilesOrFolders(fileOrFolders?: string[]) {
@@ -956,18 +965,20 @@ export class SessionWindow implements IDisposable {
         }
       }
 
-      this._disposeSession().then(() => {
-        this._createSessionForLocal(sessionConfig).catch(error => {
-          this._setProgress(
-            'Failed to create session',
-            `<div class="message-row">${error}</div>
+      this._disposeSession()
+        .then(() => {
+          this._createSessionForLocal(sessionConfig).catch(error => {
+            this._setProgress(
+              'Failed to create session',
+              `<div class="message-row">${error}</div>
             <div class="message-row">
               <a href="javascript:void(0);" onclick="sendMessageToMain('${EventTypeMain.ShowWelcomeView}')">Go to Welcome Page</a>
             </div>`,
-            false
-          );
-        });
-      });
+              false
+            );
+          });
+        })
+        .catch(error => this._reportSessionStopFailure(error));
     }
   }
 
@@ -1105,10 +1116,12 @@ export class SessionWindow implements IDisposable {
       this._updateContentView();
     };
 
-    this._disposeSession().then(() => {
-      showWelcome();
-      this._sessionConfigChanged.emit();
-    });
+    return this._disposeSession()
+      .then(() => {
+        showWelcome();
+        this._sessionConfigChanged.emit();
+      })
+      .catch(error => this._reportSessionStopFailure(error));
   }
 
   private async _handleFileOrFolderOpenSession(

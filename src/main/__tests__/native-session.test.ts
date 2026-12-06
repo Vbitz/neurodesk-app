@@ -1,27 +1,8 @@
 jest.mock('../crumblecracker');
-jest.mock('../config/containerConfigParser', () => {
-  const actual = jest.requireActual('../config/containerConfigParser');
-  const path = jest.requireActual('path');
-  return {
-    ...actual,
-    ContainerConfigParser: jest.fn(
-      (_base, config, version) =>
-        new actual.ContainerConfigParser(
-          path.join(__dirname, '../config/baseContainerConfig.yml'),
-          path.join(
-            __dirname,
-            '../../../container_installer',
-            path.basename(config)
-          ),
-          version
-        )
-    )
-  };
-});
 
 const fs = jest.requireActual('fs');
 import { CrumbleCracker } from '../crumblecracker';
-import { ContainerConfigParser } from '../config/containerConfigParser';
+import * as catalog from '../config/catalogInstance';
 import {
   EngineType,
   SettingType,
@@ -64,11 +45,11 @@ afterEach(() => {
   else process.env.NEURODESK_CC_IMAGE = savedImage;
 });
 
-function session(imageVersion?: string) {
+function session(imageVersion?: string, containerConfigName = 'neurodesk') {
   return new JupyterServer(
     {
       workingDirectory: '/workspace',
-      containerConfigName: 'neurodesk',
+      containerConfigName,
       imageVersion,
       port: 18888
     },
@@ -76,16 +57,17 @@ function session(imageVersion?: string) {
   );
 }
 
-test('native session uses the selected YAML image version without implicitly sharing its working directory', async () => {
-  const info = await session('selected-version').start();
-  expect(ContainerConfigParser).toHaveBeenCalledWith(
-    expect.stringContaining('baseContainerConfig.yml'),
-    expect.stringContaining('neurodesk.yml'),
-    'selected-version'
-  );
+test('native session uses the selected catalog image without implicitly sharing its working directory', async () => {
+  const entry = catalog.requireContainerEntry('neurodesk');
+  const lookup = jest.spyOn(catalog, 'requireContainerEntry').mockReturnValue({
+    ...entry,
+    registry: 'docker.io/vnmd/catalog-example'
+  });
+  const info = await session('selected-version', 'catalog-example').start();
+  expect(lookup).toHaveBeenCalledWith('catalog-example');
   expect(start).toHaveBeenCalledWith(
     expect.objectContaining({
-      image: 'docker.io/vnmd/neurodesktop:selected-version',
+      image: 'docker.io/vnmd/catalog-example:selected-version',
       directory: '',
       storage: '/test/storage'
     }),
@@ -115,11 +97,6 @@ test('a new Windows native session without a selected container uses a pinned Ne
     undefined
   );
   await server.start();
-  expect(ContainerConfigParser).toHaveBeenCalledWith(
-    expect.stringContaining('baseContainerConfig.yml'),
-    expect.stringContaining('neurodesk.yml'),
-    undefined
-  );
   expect(start).toHaveBeenCalledWith(
     expect.objectContaining({
       image: expect.stringMatching(/^[^@]+@sha256:[a-f0-9]{64}$/)
@@ -130,12 +107,13 @@ test('a new Windows native session without a selected container uses a pinned Ne
 
 test('an explicit Windows image version still selects the regular image when it matches the default', async () => {
   Object.defineProperty(process, 'platform', { value: 'win32' });
-  const parser = new ContainerConfigParser('', 'neurodesk.yml');
-  const version = parser.getDefaultImageVersion();
+  const { defaultVersion: version, registry } = catalog.requireContainerEntry(
+    'neurodesk'
+  );
   await session(version).start();
   expect(start).toHaveBeenCalledWith(
     expect.objectContaining({
-      image: `docker.io/vnmd/neurodesktop:${version}`
+      image: `${registry}:${version}`
     }),
     expect.any(Function)
   );
