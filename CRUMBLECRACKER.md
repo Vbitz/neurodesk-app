@@ -24,9 +24,9 @@ Set `NEURODESK_CC_BINARY` to that absolute binary path, and `NEURODESK_CC_IMAGE`
 contain one native Linux image. Allow disk space for the content-addressed tar
 snapshot plus indexed layers. No published-image fallback occurs.
 
-The image must include Jupyter-first Glass preparation (`neurodesktop-prepare.service`).
-Without an override, the app selects its configured Neurodesktop image version;
-older images lacking that service are incompatible with Jupyter-first startup.
+Regular Neurodesktop releases need the Jupyter-first Glass services.
+`docker.io/vnmd/neurodesktop:2026-11-20` supports a Windows software-rendering
+smoke test. The older `2026-09-23` image fails during Jupyter startup.
 `NEURODESK_CC_CVMFS=0` disables host CVMFS for isolated tests.
 
 Caches live under the app profile's `crumblecracker/workspace-<directory-hash>`.

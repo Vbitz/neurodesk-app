@@ -343,6 +343,9 @@ export class LabView implements IDisposable {
               };
               const chrome = document.querySelectorAll('.lm-MenuBar-item, .jp-SideBar .lm-TabBar-tab');
               const workspace = document.querySelectorAll('#jp-main-dock-panel .lm-DockPanel-widget, .jp-FileBrowser .jp-DirListing');
+              // A first-run dialog can hide the shell until the user responds.
+              const dialog = document.querySelector('dialog.jp-Dialog[open]');
+              if (visible(dialog)) return true;
               return visible(dock) && Array.from(chrome).some(visible) &&
                 (${this._labUIReady} || Array.from(workspace).some(visible));
             })()

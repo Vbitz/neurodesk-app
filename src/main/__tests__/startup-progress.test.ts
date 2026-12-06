@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+import { runInNewContext } from 'vm';
 import { SessionConfig } from '../config/sessionconfig';
 import { EngineType } from '../config/settings';
 import { LabView } from '../labview/labview';
@@ -65,6 +66,31 @@ test('a successful navigation clears an earlier main-frame failure', async () =>
   webContents.emit('did-fail-load', {}, -3, 'Aborted', '', true);
   expect(await lab.waitForWorkspace(100)).toBe('ready');
   expect(reportFailure).toHaveBeenCalledTimes(1);
+});
+
+test('an open JupyterLab dialog is ready for interaction while the workspace is hidden', async () => {
+  const dialog = { getBoundingClientRect: () => ({ width: 300, height: 200 }) };
+  const webContents = {
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
+    setBackgroundThrottling: jest.fn(),
+    executeJavaScript: (source: string) =>
+      Promise.resolve(
+        runInNewContext(source, {
+          document: {
+            getElementById: () => null,
+            querySelectorAll: () => [],
+            querySelector: (selector: string) =>
+              selector === 'dialog.jp-Dialog[open]' ? dialog : null
+          },
+          getComputedStyle: () => ({ visibility: 'visible' })
+        })
+      )
+  };
+  const lab = Object.assign(Object.create(LabView.prototype) as LabView, {
+    _view: { webContents }
+  });
+  expect(await lab.waitForWorkspace(100)).toBe('ready');
 });
 
 test('a workspace that loads after both startup deadlines still dismisses the overlay', async () => {
